@@ -1,10 +1,13 @@
 #include <Adafruit_SSD1306.h>
 #include <Arduino.h>
 #include <WiFiManager.h>
+#include <WiFiUdp.h>
 #include <Wire.h>
 
 constexpr const char *ap_name = "Light Setup AP";
 constexpr const char *ap_password = nullptr;
+
+constexpr const uint16_t udp_port = 5000;
 
 TwoWire display_wire;
 
@@ -13,6 +16,8 @@ constexpr int screen_height = 32;
 constexpr int oled_reset = -1;
 Adafruit_SSD1306 display(screen_width, screen_height, &display_wire,
                          oled_reset);
+
+WiFiUDP udp;
 
 static void sleep_forever() {
   while (true) {
@@ -66,9 +71,12 @@ void setup() {
   display.clearDisplay();
   display.setCursor(0, 0);
   if (success) {
+    udp.begin(udp_port);
+
     const IPAddress ip = WiFi.localIP();
     const String ip_str = ip.toString();
-    display.printf("IP: %s", ip_str.c_str());
+    display.printf("IP: %s\n", ip_str.c_str());
+    display.printf("Port: %d\n", udp_port);
     display.display();
   } else {
     display.println("Failed to connect");
@@ -77,9 +85,16 @@ void setup() {
   }
 }
 
+static char udp_receive_buffer[UDP_TX_PACKET_MAX_SIZE];
+
 void loop() {
-  digitalWrite(LED_BUILTIN, HIGH);
-  delay(1000);
-  digitalWrite(LED_BUILTIN, LOW);
-  delay(1000);
+  const int packet_size = udp.parsePacket();
+  if (packet_size >= 1) {
+    const int n = udp.read(udp_receive_buffer, UDP_TX_PACKET_MAX_SIZE);
+    display.clearDisplay();
+    display.setCursor(0, 0);
+    display.printf("Received %d bytes\n", n);
+    display.printf("First: %d\n", udp_receive_buffer[0]);
+    display.display();
+  }
 }
