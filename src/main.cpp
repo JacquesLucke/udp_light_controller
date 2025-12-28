@@ -1,3 +1,6 @@
+// Has to be included first to avoid conflicts.
+#include <FastLED.h>
+
 #include <Adafruit_SSD1306.h>
 #include <Arduino.h>
 #include <WiFiManager.h>
@@ -19,10 +22,21 @@ Adafruit_SSD1306 display(screen_width, screen_height, &display_wire,
 
 WiFiUDP udp;
 
+constexpr int led_num = 200;
+CRGB leds[led_num];
+
 static void sleep_forever() {
   while (true) {
     delay(1000);
   }
+}
+
+static void init_leds() {
+  FastLED.addLeds<WS2801, D5, D6>(leds, led_num);
+  for (int i = 0; i < led_num; ++i) {
+    leds[i] = CRGB(130, 100, 50);
+  }
+  FastLED.show();
 }
 
 static void init_display_or_exit() {
@@ -41,6 +55,7 @@ static void init_display_or_exit() {
 }
 
 void setup() {
+  init_leds();
   init_display_or_exit();
 
   display.print("Startup...");
@@ -95,10 +110,17 @@ static constexpr uint32_t make_package_id(uint8_t d1, uint8_t d2, uint8_t d3,
 
 enum class PackageType : uint32_t {
   Individual = make_package_id('I', 'N', 'D', 'I'),
+  Full = make_package_id('F', 'U', 'L', 'L'),
 };
 
 struct IndividualMsg {
   int index;
+  uint8_t r;
+  uint8_t g;
+  uint8_t b;
+};
+
+struct FullMsg {
   uint8_t r;
   uint8_t g;
   uint8_t b;
@@ -123,6 +145,10 @@ public:
       this->handle_individual();
       break;
     }
+    case PackageType::Full: {
+      this->handle_full();
+      break;
+    }
     }
   }
 
@@ -130,16 +156,18 @@ public:
     if (len_ - i_ < 4) {
       return std::nullopt;
     }
-    const uint8_t d1 = static_cast<uint8_t>(data_[i_ + 0]);
-    const uint8_t d2 = static_cast<uint8_t>(data_[i_ + 1]);
-    const uint8_t d3 = static_cast<uint8_t>(data_[i_ + 2]);
-    const uint8_t d4 = static_cast<uint8_t>(data_[i_ + 3]);
+    const uint8_t d1 = uint8_t(data_[i_ + 0]);
+    const uint8_t d2 = uint8_t(data_[i_ + 1]);
+    const uint8_t d3 = uint8_t(data_[i_ + 2]);
+    const uint8_t d4 = uint8_t(data_[i_ + 3]);
     i_ += 4;
     const uint32_t package_id = make_package_id(d1, d2, d3, d4);
 
     switch (package_id) {
-    case static_cast<uint32_t>(PackageType::Individual):
+    case uint32_t(PackageType::Individual):
       return PackageType::Individual;
+    case uint32_t(PackageType::Full):
+      return PackageType::Full;
     default:
       return std::nullopt;
     }
@@ -155,12 +183,24 @@ public:
         reinterpret_cast<const IndividualMsg *>(data_ + i_);
     for (int msg_i = 0; msg_i < count; ++msg_i) {
       const IndividualMsg &msg = messages[msg_i];
-      display.clearDisplay();
-      display.setCursor(0, 0);
-      display.printf("Individual %d:\n%d %d %d\n", msg.index, msg.r, msg.g,
-                     msg.b);
-      display.display();
+      if (msg.index < 0 || msg.index >= led_num) {
+        continue;
+      }
+      leds[msg.index] = CRGB(msg.r, msg.g, msg.b);
     }
+    FastLED.show();
+  }
+
+  void handle_full() {
+    const int remaining = len_ - i_;
+    if (remaining != sizeof(FullMsg)) {
+      return;
+    }
+    const FullMsg &msg = *reinterpret_cast<const FullMsg *>(data_ + i_);
+    for (int i = 0; i < led_num; ++i) {
+      leds[i] = CRGB(msg.r, msg.g, msg.b);
+    }
+    FastLED.show();
   }
 };
 
