@@ -31,17 +31,17 @@ static void sleep_forever() {
   }
 }
 
-// static void init_leds() {
-//   FastLED.addLeds<WS2801, D5, D6>(leds, led_num);
-//   for (int i = 0; i < led_num; ++i) {
-//     leds[i] = CRGB(130, 100, 50);
-//   }
-//   FastLED.show();
-// }
+static void init_leds() {
+  FastLED.addLeds<WS2812B, GPIO_NUM_13>(leds, led_num);
+  for (int i = 0; i < led_num; ++i) {
+    leds[i] = CRGB(130, 100, 50);
+  }
+  FastLED.show();
+}
 
 static void init_display_or_exit() {
-  constexpr int display_sda = GPIO_NUM_2;
-  constexpr int display_scl = GPIO_NUM_0;
+  constexpr int display_sda = GPIO_NUM_22;
+  constexpr int display_scl = GPIO_NUM_23;
   display_wire.begin(display_sda, display_scl);
 
   constexpr int display_address_128_32 = 0x3c;
@@ -55,7 +55,7 @@ static void init_display_or_exit() {
 }
 
 void setup() {
-  // init_leds();
+  init_leds();
   init_display_or_exit();
 
   display.print("Startup...");
