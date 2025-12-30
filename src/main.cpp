@@ -12,7 +12,7 @@ constexpr const char *ap_password = nullptr;
 
 constexpr const uint16_t udp_port = 5000;
 
-TwoWire display_wire;
+TwoWire display_wire = TwoWire(0);
 
 constexpr int screen_width = 128;
 constexpr int screen_height = 32;
@@ -31,17 +31,17 @@ static void sleep_forever() {
   }
 }
 
-static void init_leds() {
-  FastLED.addLeds<WS2801, D5, D6>(leds, led_num);
-  for (int i = 0; i < led_num; ++i) {
-    leds[i] = CRGB(130, 100, 50);
-  }
-  FastLED.show();
-}
+// static void init_leds() {
+//   FastLED.addLeds<WS2801, D5, D6>(leds, led_num);
+//   for (int i = 0; i < led_num; ++i) {
+//     leds[i] = CRGB(130, 100, 50);
+//   }
+//   FastLED.show();
+// }
 
 static void init_display_or_exit() {
-  constexpr int display_sda = D1;
-  constexpr int display_scl = D2;
+  constexpr int display_sda = GPIO_NUM_2;
+  constexpr int display_scl = GPIO_NUM_0;
   display_wire.begin(display_sda, display_scl);
 
   constexpr int display_address_128_32 = 0x3c;
@@ -55,13 +55,12 @@ static void init_display_or_exit() {
 }
 
 void setup() {
-  init_leds();
+  // init_leds();
   init_display_or_exit();
 
   display.print("Startup...");
   display.display();
 
-  pinMode(LED_BUILTIN, OUTPUT);
   WiFi.mode(WIFI_STA);
 
   Serial.begin(115200);
@@ -100,7 +99,7 @@ void setup() {
   }
 }
 
-static char udp_receive_buffer[UDP_TX_PACKET_MAX_SIZE];
+static char udp_receive_buffer[2000];
 
 static constexpr uint32_t make_package_id(uint8_t d1, uint8_t d2, uint8_t d3,
                                           uint8_t d4) {
@@ -109,6 +108,7 @@ static constexpr uint32_t make_package_id(uint8_t d1, uint8_t d2, uint8_t d3,
 }
 
 enum class PackageType : uint32_t {
+  Unknown = 0,
   Individual = make_package_id('I', 'N', 'D', 'I'),
   Full = make_package_id('F', 'U', 'L', 'L'),
 };
@@ -136,11 +136,11 @@ public:
   MessageHandler(const char *data, const int len) : data_(data), len_(len) {}
 
   void handle() {
-    const std::optional<PackageType> package_type = this->read_package_type();
-    if (!package_type) {
-      return;
+    const PackageType package_type = this->read_package_type();
+    switch (package_type) {
+    case PackageType::Unknown: {
+      break;
     }
-    switch (*package_type) {
     case PackageType::Individual: {
       this->handle_individual();
       break;
@@ -152,9 +152,9 @@ public:
     }
   }
 
-  std::optional<PackageType> read_package_type() {
+  PackageType read_package_type() {
     if (len_ - i_ < 4) {
-      return std::nullopt;
+      return PackageType::Unknown;
     }
     const uint8_t d1 = uint8_t(data_[i_ + 0]);
     const uint8_t d2 = uint8_t(data_[i_ + 1]);
@@ -169,7 +169,7 @@ public:
     case uint32_t(PackageType::Full):
       return PackageType::Full;
     default:
-      return std::nullopt;
+      return PackageType::Unknown;
     }
   }
 
@@ -207,7 +207,7 @@ public:
 void loop() {
   const int packet_size = udp.parsePacket();
   if (packet_size >= 1) {
-    const int n = udp.read(udp_receive_buffer, UDP_TX_PACKET_MAX_SIZE);
+    const int n = udp.read(udp_receive_buffer, sizeof(udp_receive_buffer));
     MessageHandler handler(udp_receive_buffer, n);
     handler.handle();
   }
