@@ -58,6 +58,8 @@ void setup() {
   init_leds();
   init_display_or_exit();
 
+  pinMode(GPIO_NUM_34, INPUT_PULLUP);
+
   display.print("Startup...");
   display.display();
 
@@ -204,7 +206,15 @@ public:
   }
 };
 
+static int last_slider_value = 0;
+
 void loop() {
+  const int slider_value = analogRead(GPIO_NUM_34);
+  if (abs(slider_value - last_slider_value) > 100) {
+    last_slider_value = slider_value;
+    FastLED.setBrightness(slider_value / 16);
+    FastLED.show();
+  }
   const int packet_size = udp.parsePacket();
   if (packet_size >= 1) {
     const int n = udp.read(udp_receive_buffer, sizeof(udp_receive_buffer));
